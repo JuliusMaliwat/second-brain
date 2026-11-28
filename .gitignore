@@ -1,0 +1,37 @@
+# Secrets
+.env
+.env.*
+
+# Generated output (renders)
+.out/
+
+# Clones of the registered repos (development/AGENTS.md): never in the home's git
+development/repos/
+
+# Agent runtime and local-only state
+.claude/.runtime/
+.claude/settings.local.json
+.claude/worktrees/
+
+# Python tooling
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Obsidian, if used: only config is tracked, never plugin code or one person's layout.
+# workspace.json is already covered by .obsidian/*, named because the validator's V14 looks for it.
+.obsidian/*
+!.obsidian/app.json
+!.obsidian/daily-notes.json
+!.obsidian/community-plugins.json
+!.obsidian/plugins/
+.obsidian/plugins/*
+!.obsidian/plugins/obsidian-git/
+.obsidian/plugins/obsidian-git/*
+!.obsidian/plugins/obsidian-git/data.json
+.obsidian/workspace.json

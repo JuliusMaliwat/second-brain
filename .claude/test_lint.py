@@ -1,0 +1,127 @@
+"""Run: python .claude/test_lint.py"""
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import lint  # noqa: E402
+
+# The real home is clean, and folder lines in an index point at a file.
+left = lint.run()
+assert not left, "\n".join(map(str, left))
+root_index = lint.index_text(lint.KnowledgeBase(lint.ROOT), lint.ROOT)
+assert "](knowledge/INDEX.md)" in root_index and "](inbox/AGENTS.md)" in root_index, root_index
+assert "templates" not in root_index, root_index
+
+# A scratch home: each rule this home adds, and V23 still firing.
+tmpdir = tempfile.TemporaryDirectory()
+tmp = Path(tmpdir.name)
+home = tmp / "home"
+PROJECT = "---\ndescription: %s\narea: ../../areas/%s\ndue: %s\n---\n\n## Done when\n"
+FILES = {
+    "CONTEXT.md": "---\nscope: personal\nlanguage: it\n---\n",
+    "development/repos/app/README.md": "no frontmatter, [broken](nowhere.md)\n",
+    "AGENTS.md": "# no frontmatter, upper-case name\n",
+    "README.md": "# idem\n",
+    "BOOTSTRAP.md": "# setup steps, no frontmatter\n",
+    "LICENSE": "MIT\n",
+    "CLAUDE.md": "@AGENTS.md\n",
+    "sub/CLAUDE.md": "---\nversion: 1\n---\n\n@AGENTS.md\n",
+    "inbox/My Note.md": "[[wikilink]] [broken](nowhere.md)\n",
+    "inbox/AGENTS.md": "# inbox\n",
+    "templates/daily.md": "# {{title}}\n",
+    "k/ok.kb.md": "---\ntype: guide\nresource: \"a b.pdf, Trip.com, received on 2026-11-20\"\n---\n",
+    "k/page.kb.md": "---\ntype: guide\nresource: \"[page](https://example.com/a#b)\"\n---\n",
+    "k/outside.kb.md": "---\ntype: guide\nresource: \"[x](../AGENTS.md)\"\n---\n",
+    "k/missing.kb.md": "---\ntype: guide\nresource: \"[x](../../originals/nope.pdf)\"\n---\n",
+    "k/a.md": "---\ntype: note\nlinks:\n  forward:\n    - target: b.md\n      rel: related\n---\n",
+    "k/b.md": "---\ntype: note\n---\n",
+    "k/AGENTS.md": "# k\n\nRelations go between `<!-- relations:start -->` and `<!-- relations:end -->`.\n",
+    "k/CONTEXT.md": "---\ndescription: k\n---\n",
+    "k/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n- [c](c/INDEX.md): c\n\n## Changelog\n",
+    "k/c/CONTEXT.md": "---\ndescription: c\n---\n",
+    "k/d/CONTEXT.md": "---\ndescription: d\n---\n",
+    "s/CONTEXT.md": "---\ndescription: s\nforbidden_terms: [Acme]\n---\n",
+    "s/leak.md": "---\ntype: artifact\n---\n\nWhat I learned at ACME.\n",
+    "s/clean.md": "---\ntype: artifact\n---\n\nWhat I learned at work.\n",
+    "s/ideas.md": "---\ntype: backlog\n---\n\n- Acme story\n",
+    # PARA: the shelves sit under knowledge/; a clean project and area, then one fault each.
+    "knowledge/CONTEXT.md": "---\ndescription: knowledge\n---\n",
+    "knowledge/areas/CONTEXT.md": "---\ndescription: areas\n---\n",
+    "knowledge/areas/travel/CONTEXT.md": "---\ndescription: travel\n---\n\n## Standard\n",
+    "knowledge/areas/travel/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n## Changelog\n",
+    "knowledge/areas/bare/CONTEXT.md": "---\ndescription: bare\n---\n",
+    "knowledge/projects/CONTEXT.md": "---\ndescription: projects\n---\n",
+    "knowledge/projects/trip/CONTEXT.md": PROJECT % ("trip", "travel", "2027-05-11"),
+    "knowledge/projects/trip/next.md": "---\ntype: next\n---\n\n- [ ] book (2026-11-25)\n",
+    "knowledge/projects/trip/plan.md": "---\ntype: note\n"
+                             "derived_from:\n  - ../../../inbox/day one.md\n"
+                             "links:\n  forward:\n    - target: ../../../k/b2.md\n      rel: related\n---\n\n"
+                             "[up](../../areas/travel/CONTEXT.md)\n",
+    "k/b2.md": "---\ntype: note\nlinks:\n  backward:\n    - target: ../knowledge/projects/trip/plan.md\n"
+               "      rel: related\n---\n",
+    "inbox/day one.md": "a raw note\n",
+    "knowledge/projects/lost/CONTEXT.md": PROJECT % ("lost", "nowhere", "soon"),
+    "knowledge/archives/projects/old/CONTEXT.md": "---\ndescription: old\n---\n",
+}
+for rel, text in FILES.items():
+    (home / rel).parent.mkdir(parents=True, exist_ok=True)
+    (home / rel).write_text(text, encoding="utf-8", newline="\n")
+
+findings = lint.run(home, drift=True)
+found = {(f.code, f.path) for f in findings}
+d7 = sorted(f.message for f in findings if f.code == "D7")
+# c is linked and d is not; travel's synthesis owes its project.
+assert d7 == ["does not link the child bundle `d`", "does not link the child bundle `trip`"], d7
+# Markers quoted inline in prose are not a relations block: --write-index leaves the file alone.
+prose = (home / "k/AGENTS.md").read_text(encoding="utf-8")
+lint.write_relations(lint.KnowledgeBase(home))
+assert (home / "k/AGENTS.md").read_text(encoding="utf-8") == prose
+# --write-index creates the missing INDEX.md, and V46 goes quiet.
+lint.write_index(lint.KnowledgeBase(home))
+assert not any(f.code == "V46" for f in lint.run(home)), "V46 after --write-index"
+assert "](c/INDEX.md)" in (home / "k/INDEX.md").read_text(encoding="utf-8"), "parent points at child CONTEXT.md"
+# An area's index lists its projects; the projects index is the dashboard.
+travel = (home / "knowledge/areas/travel/INDEX.md").read_text(encoding="utf-8")
+assert "- [trip/](../../projects/trip/INDEX.md): project, due 2027-05-11, trip" in travel, travel
+assert "](trip/INDEX.md): area travel, due 2027-05-11, trip" in (home / "knowledge/projects/INDEX.md").read_text(encoding="utf-8")
+# Without Obsidian: no V15 (asserted through `clean` below), and no graph is written.
+assert lint.write_graph(lint.KnowledgeBase(home)) is None and not (home / ".obsidian").exists()
+# Graph: a project is its area lighter, the inbox orange, archives out of the global view.
+colors = lint.bundle_colors(lint.KnowledgeBase(home))
+assert colors["knowledge/projects/trip"] == lint.lighten(colors["knowledge/areas/travel"]), colors
+assert colors["inbox"] == lint.INBOX_ORANGE and "archives" not in lint.GRAPH_FILTER
+expected = {("V5", "k/outside.kb.md"), ("V5", "k/missing.kb.md"), ("V42", "sub/CLAUDE.md"),
+            ("V23", "k/a.md"), ("V45", "s/leak.md"), ("V46", "k/INDEX.md"),
+            ("D7", "k/SYNTHESIS.md"), ("D7", "knowledge/areas/travel/SYNTHESIS.md"),
+            ("V47", "knowledge/projects/lost/CONTEXT.md"), ("V48", "knowledge/projects/lost"),
+            ("V48", "knowledge/areas/bare/CONTEXT.md"), ("V49", "knowledge/projects/lost/CONTEXT.md"),
+            ("V49", "knowledge/archives/projects/old/CONTEXT.md")}
+assert expected <= found, expected - found
+assert not any(c == "D6" and p in (".", "knowledge") for c, p in found), found  # the root, knowledge/ and the shelves owe no synthesis of their own
+clean = ("AGENTS.md", "README.md", "BOOTSTRAP.md", "LICENSE", ".obsidian/app.json", "CLAUDE.md", "CONTEXT.md", "k/ok.kb.md", "k/page.kb.md", "s/clean.md",
+         "s/ideas.md", "knowledge/projects/trip/CONTEXT.md", "knowledge/projects/trip",
+         "knowledge/areas/travel/CONTEXT.md")
+assert not any(p.startswith(("inbox/", "templates/", "development/")) or p in clean for _, p in found), found
+assert not any(p == "knowledge/projects/trip/plan.md" and c != "V44" for c, p in found), found
+
+# --move: archive the project and the note it came from; every link follows, both ways.
+lint.move(home, home / "inbox/day one.md", home / "knowledge/archives/notes/2026/day one.md")
+lint.move(home, home / "knowledge/projects/trip", home / "knowledge/archives/projects/trip")
+plan = (home / "knowledge/archives/projects/trip/plan.md").read_text(encoding="utf-8")
+assert "  - ../../notes/2026/day one.md\n" in plan, plan
+assert "    - target: ../../../../k/b2.md\n" in plan, plan
+assert "](../../../areas/travel/CONTEXT.md)" in plan, plan
+assert "area: ../../../areas/travel\n" in (home / "knowledge/archives/projects/trip/CONTEXT.md").read_text(encoding="utf-8")
+assert "target: ../knowledge/archives/projects/trip/plan.md" in (home / "k/b2.md").read_text(encoding="utf-8")
+assert (home / "knowledge/archives/notes/2026/day one.md").read_text(encoding="utf-8") == "a raw note\n"
+after = {(f.code, f.path) for f in lint.run(home) if f.code in ("V5", "V22", "V23", "V43")}
+assert after == {("V5", "k/outside.kb.md"), ("V5", "k/missing.kb.md"), ("V23", "k/a.md")}, after
+# With Obsidian: V15 wants app.json, and --write-index writes the graph.
+(home / ".obsidian").mkdir()
+assert ("V15", ".obsidian/app.json") in {(f.code, f.path) for f in lint.run(home)}
+(home / ".obsidian/app.json").write_text('{"useMarkdownLinks": true, "newLinkFormat": "relative"}', encoding="utf-8")
+assert not any(f.code == "V15" for f in lint.run(home))
+assert lint.write_graph(lint.KnowledgeBase(home)) and (home / ".obsidian/graph.json").is_file()
+tmpdir.cleanup()
+print("ok")

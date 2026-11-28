@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "for interpreter in python3 py python; do \"$interpreter\" -c '' >/dev/null 2>&1 && exec \"$interpreter\" \"${CLAUDE_PROJECT_DIR}/.claude/lint.py\" --hook; done; echo 'lint did not run: no working Python interpreter on PATH (tried python3, py, python).' >&2; exit 1",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

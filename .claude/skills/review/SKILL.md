@@ -40,13 +40,19 @@ Nothing found in a group: skip it. Nothing at all: say so in one line and stop.
 ## 4. Validate and checkpoint
 
 ```bash
-python .claude/lint.py --write-index --drift
+python .claude/lint.py --write-index
 ```
 
-Resolve every finding, then commit, and push if `origin` exists:
+Resolve every finding, then commit and run the drift checks on the commit:
 
 ```bash
-git add -A && git commit -m "review: <what>" && { [ -z "$(git remote)" ] || git push; }
+git add -A && git commit -m "review: <what>" && python .claude/lint.py --drift
+```
+
+Resolve each new finding in another commit, or bring it to the owner; then push if `origin` exists:
+
+```bash
+[ -z "$(git remote)" ] || git push
 ```
 
 Report what moved, what was extracted, and what the owner left for next time.

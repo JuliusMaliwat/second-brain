@@ -144,5 +144,47 @@ assert ("V15", ".obsidian/app.json") in {(f.code, f.path) for f in lint.run(home
 (home / ".obsidian/app.json").write_text('{"useMarkdownLinks": true, "newLinkFormat": "relative"}', encoding="utf-8")
 assert not any(f.code == "V15" for f in lint.run(home))
 assert lint.write_graph(lint.KnowledgeBase(home)) and (home / ".obsidian/graph.json").is_file()
+# D1 reads git: a scratch repo with controlled commit dates.
+import os  # noqa: E402
+import subprocess  # noqa: E402
+repo = tmp / "repo"
+D1_FILES = {
+    "CONTEXT.md": "---\nlanguage: it\n---\n",
+    "p/CONTEXT.md": "---\ndescription: p\n---\n",
+    "p/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n- [c](c/INDEX.md)\n\n## Changelog\n",
+    "p/c/CONTEXT.md": "---\ndescription: c\n---\n",
+    "p/c/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\nC says x.\n\n## Changelog\n\n- 1: created\n",
+}
+
+
+def commit(day, changes):
+    for rel, text in changes.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text, encoding="utf-8", newline="\n")
+    stamp = "2026-01-%02dT12:00:00" % day
+    env = dict(os.environ, GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp, GIT_AUTHOR_NAME="t",
+               GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+    for args in (["add", "-A"], ["commit", "-qm", "c%d" % day]):
+        subprocess.run(["git", "-c", "core.autocrlf=false", *args], cwd=repo, env=env, check=True)
+
+
+def d1():
+    return {f.path for f in lint.run(repo, drift=True) if f.code == "D1"}
+
+
+repo.mkdir()
+subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+commit(1, D1_FILES)
+assert d1() == set(), d1()
+# A CONTEXT.md is not what a synthesis summarizes.
+commit(2, {"p/CONTEXT.md": "---\ndescription: p, wider\n---\n", "p/c/CONTEXT.md": "---\ndescription: c2\n---\n"})
+assert d1() == set(), d1()
+# A child synthesis closed with only a version and a changelog line leaves its parent current.
+commit(3, {"p/c/SYNTHESIS.md": D1_FILES["p/c/SYNTHESIS.md"].replace("version: 1", "version: 2")
+           + "- 2: nessun contenuto cambiato\n"})
+assert d1() == set(), d1()
+# A changed body makes the parent stale.
+commit(4, {"p/c/SYNTHESIS.md": D1_FILES["p/c/SYNTHESIS.md"].replace("x.", "y.")})
+assert d1() == {"p/SYNTHESIS.md"}, d1()
 tmpdir.cleanup()
 print("ok")

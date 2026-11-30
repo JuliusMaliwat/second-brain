@@ -997,11 +997,38 @@ def write_graph(kb):
 def git_last_commit(root, path):
     try:
         out = subprocess.run(
-            ["git", "log", "-1", "--format=%cI", "--", str(path)],
+            # Local time for all: ISO strings compare correctly only within one offset.
+            ["git", "log", "-1", "--date=iso-strict-local", "--format=%cd", "--", str(path)],
             cwd=str(root), capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
         return None
     return out.stdout.strip() or None
+
+
+def git_out(root, *args):
+    try:
+        out = subprocess.run(["git", *args], cwd=str(root), capture_output=True,
+                             encoding="utf-8", errors="replace", timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout if out.returncode == 0 else None
+
+
+def changelog_only(root, since, path):
+    """True when `path` differs from its version at the last commit of `since` only in
+    its `version` line and its `## Changelog` section."""
+    sha = (git_out(root, "log", "-1", "--format=%H", "--", str(since)) or "").strip()
+    rel = path.relative_to(root).as_posix()
+
+    def body(rev):
+        text = git_out(root, "show", "%s:%s" % (rev, rel))
+        if text is None:
+            return None
+        return [line for line in text.split("\n## Changelog")[0].splitlines()
+                if not line.startswith("version:")]
+
+    old = body(sha) if sha else None
+    return old is not None and old == body("HEAD")
 
 
 def check_drift(kb, findings):
@@ -1025,11 +1052,16 @@ def check_drift(kb, findings):
             # Development specs evolve the home's repos; no synthesis abstracts them.
             if parts[0] == "development":
                 continue
-            if child.name in INSTRUCTIONS or child.name in ("INDEX.md", NEXT):
+            # CONTEXT.md is why the bundle exists, which a synthesis does not summarize.
+            if child.name in INSTRUCTIONS or child.name in ("INDEX.md", NEXT, "CONTEXT.md"):
                 continue
             if kb.bundle_of(child) != bundle and child.name != "SYNTHESIS.md":
                 continue
             stamp = git_last_commit(root, child)
+            # A child synthesis closed with only a changelog line would cascade up to the top.
+            if stamp and stamp > own and child.name == "SYNTHESIS.md" \
+                    and changelog_only(root, synthesis, child):
+                continue
             if stamp and (newest is None or stamp > newest):
                 newest, newest_path = stamp, child.relative_to(root).as_posix()
         if newest and newest > own:

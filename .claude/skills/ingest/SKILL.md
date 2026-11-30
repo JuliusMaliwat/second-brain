@@ -82,15 +82,21 @@ python .claude/lint.py --move "inbox/<note>.md" "knowledge/archives/notes/<YYYY>
 ## 6. Validate and checkpoint
 
 ```bash
-python .claude/lint.py --write-index --drift
+python .claude/lint.py --write-index
 ```
 
 Fix the findings in the files you wrote in this ingest.
 A finding in any other existing file: show the fix and ask.
-Then commit, the moved notes and the regenerated indexes included, and push if `origin` exists (the preflight already stopped on changes you did not make):
+Then commit, the moved notes and the regenerated indexes included (the preflight already stopped on changes you did not make), and run the drift checks on the commit:
 
 ```bash
-git add -A && git commit -m "ingest: <what>" && { [ -z "$(git remote)" ] || git push; }
+git add -A && git commit -m "ingest: <what>" && python .claude/lint.py --drift
+```
+
+Resolve each new finding in another commit, or bring it to the owner; then push if `origin` exists:
+
+```bash
+[ -z "$(git remote)" ] || git push
 ```
 
 Report the files written, the to-dos added, the discards, and the notes or URL they came from.

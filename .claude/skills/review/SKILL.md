@@ -34,7 +34,7 @@ Nothing found in a group: skip it. Nothing at all: say so in one line and stop.
 - Extract what lasts first, as a normal edit, in the same diff the owner approved.
 - Archive with `python .claude/lint.py --move knowledge/projects/<x> knowledge/archives/projects/<x>` (or `knowledge/areas/`, `knowledge/resources/`), then add `archived: YYYY-MM-DD` to its `CONTEXT.md`.
 - Merge or widen areas with `--move`, then point each project's `area` at the result (`--move` already rewrote the links to a moved area).
-- Update the `SYNTHESIS.md` of each area touched and of the root: an archived bundle leaves the root synthesis. Bump `version`, add a `## Changelog` line.
+- Update the `SYNTHESIS.md` of each area touched and `knowledge/SYNTHESIS.md`: an archived bundle leaves it. Bump `version`, add a `## Changelog` line.
 - Inbox notes go through the `ingest` skill.
 
 ## 4. Validate and checkpoint

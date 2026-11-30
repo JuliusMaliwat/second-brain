@@ -62,12 +62,12 @@ If a tool cannot be set up now, go on without it and say how to add it later.
 
 1. Detach the seed: `git remote remove origin`. This home is the owner's now; the seed is never pulled again.
 2. Git identity, if step 2 asked for it: `git config user.name "<name>"` and `git config user.email "<email>"`, in this repo.
-3. `CONTEXT.md` at the root: `language` is the chosen language as an ISO 639-1 code (`en`, `it`, `es`), `description` is "<name>'s home repo" in that language.
+3. `CONTEXT.md` at the root: its frontmatter holds only `language`, the chosen language as an ISO 639-1 code (`en`, `it`, `es`), and it has no body.
    If the language is not English, translate the body and `description` of every `CONTEXT.md` under `knowledge/` into it. File names, frontmatter keys and the sections the validator reads (`## Done when`, `## Standard`, `## Changelog`) stay in English.
 4. Each area: `knowledge/areas/<slug>/CONTEXT.md`, with `description` (one line), two lines on why it matters to the owner, and a `## Standard` section: two or three lines on what keeping it well means, from their answer.
 5. The project: `knowledge/projects/<slug>/CONTEXT.md` with `area: ../../areas/<slug>`, `due: YYYY-MM-DD` if there is one, `description`, and a `## Done when` section.
    Its `knowledge/projects/<slug>/next.md`: `type: next`, `title`, and one to three first actions as `- [ ] <action> (YYYY-MM-DD)`, dated today.
-6. The root `SYNTHESIS.md`, in the content language, which every ingest updates from now on: frontmatter `type: synthesis`, `title`, `description`, `version: 1`; a body that links each area's `INDEX.md` with its description and names its projects (`- [health](knowledge/areas/health/INDEX.md): ..., with the project [half-marathon](knowledge/projects/half-marathon/INDEX.md)`); and a `## Changelog` section with `- 1 (YYYY-MM-DD): the home is set up`.
+6. `knowledge/SYNTHESIS.md`, in the content language, which every ingest updates from now on: frontmatter `type: synthesis`, `title`, `description`, `version: 1`; a body that links each area's `INDEX.md` with its description and names its projects (`- [health](areas/health/INDEX.md): ..., with the project [half-marathon](projects/half-marathon/INDEX.md)`); and a `## Changelog` section with `- 1 (YYYY-MM-DD): the home is set up`.
 7. With Obsidian, write `.obsidian/` (the `.gitignore` already tracks only these files):
    - `.obsidian/app.json`:
      ```json

@@ -6,12 +6,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import lint  # noqa: E402
 
-# The real home is clean, and folder lines in an index point at a file.
+# The real home is clean.
 left = lint.run()
 assert not left, "\n".join(map(str, left))
-root_index = lint.index_text(lint.KnowledgeBase(lint.ROOT), lint.ROOT)
-assert "](knowledge/INDEX.md)" in root_index and "](inbox/AGENTS.md)" in root_index, root_index
-assert "templates" not in root_index, root_index
 
 # A scratch home: each rule this home adds, and V23 still firing.
 tmpdir = tempfile.TemporaryDirectory()
@@ -19,7 +16,7 @@ tmp = Path(tmpdir.name)
 home = tmp / "home"
 PROJECT = "---\ndescription: %s\narea: ../../areas/%s\ndue: %s\n---\n\n## Done when\n"
 FILES = {
-    "CONTEXT.md": "---\nscope: personal\nlanguage: it\n---\n",
+    "CONTEXT.md": "---\nlanguage: it\n---\n",
     "development/repos/app/README.md": "no frontmatter, [broken](nowhere.md)\n",
     "AGENTS.md": "# no frontmatter, upper-case name\n",
     "README.md": "# idem\n",
@@ -47,6 +44,22 @@ FILES = {
     "s/ideas.md": "---\ntype: backlog\n---\n\n- Acme story\n",
     # PARA: the shelves sit under knowledge/; a clean project and area, then one fault each.
     "knowledge/CONTEXT.md": "---\ndescription: knowledge\n---\n",
+    # knowledge/'s synthesis covers areas and resources through their shelves, never projects or archives.
+    "knowledge/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n- [travel](areas/travel/INDEX.md)\n"
+                              "- [bare](areas/bare/INDEX.md)\n- [big](areas/big/INDEX.md)\n\n## Changelog\n",
+    # D6 counts the subtree: an area whose 5 projects hold 4 documents each owes a synthesis.
+    "knowledge/areas/big/CONTEXT.md": "---\ndescription: big\n---\n\n## Standard\n",
+    **{"knowledge/projects/p%d/%s" % (i, name): (PROJECT % ("p", "big", "2027-01-01") if name == "CONTEXT.md"
+                                                else "---\ntype: note\n---\n")
+       for i in range(5) for name in ("CONTEXT.md", "a.md", "b.md", "c.md", "d.md")},
+    # Five empty child bundles hold nothing to summarize; a child with its synthesis is already summarized.
+    **{"hollow/c%d/CONTEXT.md" % i: "---\ndescription: c\n---\n" for i in range(5)},
+    "hollow/CONTEXT.md": "---\ndescription: hollow\n---\n",
+    "deep/CONTEXT.md": "---\ndescription: deep\n---\n",
+    "deep/one.md": "---\ntype: note\n---\n",
+    "deep/inner/CONTEXT.md": "---\ndescription: inner\n---\n",
+    "deep/inner/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n## Changelog\n",
+    **{"deep/inner/n%d.md" % i: "---\ntype: note\n---\n" for i in range(5)},
     "knowledge/areas/CONTEXT.md": "---\ndescription: areas\n---\n",
     "knowledge/areas/travel/CONTEXT.md": "---\ndescription: travel\n---\n\n## Standard\n",
     "knowledge/areas/travel/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n## Changelog\n",
@@ -77,8 +90,10 @@ assert d7 == ["does not link the child bundle `d`", "does not link the child bun
 prose = (home / "k/AGENTS.md").read_text(encoding="utf-8")
 lint.write_relations(lint.KnowledgeBase(home))
 assert (home / "k/AGENTS.md").read_text(encoding="utf-8") == prose
-# --write-index creates the missing INDEX.md, and V46 goes quiet.
+assert ("V46", "INDEX.md") not in found, "the root owes no INDEX.md"
+# --write-index creates the missing INDEX.md, but never the root's, and V46 goes quiet.
 lint.write_index(lint.KnowledgeBase(home))
+assert not (home / "INDEX.md").exists(), "--write-index created the root INDEX.md"
 assert not any(f.code == "V46" for f in lint.run(home)), "V46 after --write-index"
 assert "](c/INDEX.md)" in (home / "k/INDEX.md").read_text(encoding="utf-8"), "parent points at child CONTEXT.md"
 # An area's index lists its projects; the projects index is the dashboard.
@@ -98,7 +113,13 @@ expected = {("V5", "k/outside.kb.md"), ("V5", "k/missing.kb.md"), ("V42", "sub/C
             ("V48", "knowledge/areas/bare/CONTEXT.md"), ("V49", "knowledge/projects/lost/CONTEXT.md"),
             ("V49", "knowledge/archives/projects/old/CONTEXT.md")}
 assert expected <= found, expected - found
-assert not any(c == "D6" and p in (".", "knowledge") for c, p in found), found  # the root, knowledge/ and the shelves owe no synthesis of their own
+# The root and the shelves owe no synthesis of their own.
+assert not any(c == "D6" and (p == "." or p.startswith("knowledge/") and p.count("/") == 1) for c, p in found), found
+kb = lint.KnowledgeBase(home)
+names = sorted(b.name for b in lint.synthesis_children(kb, kb.root / "knowledge"))
+assert names == ["bare", "big", "travel"], names
+assert ("D6", "knowledge/areas/big") in found and ("D6", "hollow") not in found, found
+assert lint.subtree_docs(kb, kb.root / "deep")
 clean = ("AGENTS.md", "README.md", "BOOTSTRAP.md", "LICENSE", ".obsidian/app.json", "CLAUDE.md", "CONTEXT.md", "k/ok.kb.md", "k/page.kb.md", "s/clean.md",
          "s/ideas.md", "knowledge/projects/trip/CONTEXT.md", "knowledge/projects/trip",
          "knowledge/areas/travel/CONTEXT.md")

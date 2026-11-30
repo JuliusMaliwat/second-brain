@@ -52,7 +52,6 @@ ANCHORS = ("INDEX.md", "CONTEXT.md", "AGENTS.md")
 # A project's open actions: read by `review`, never summarized by a synthesis.
 NEXT = "next.md"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-SCOPES = {"personal", "customer", "organization"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif", ".bmp"}
 
 INVERSES = {
@@ -497,15 +496,9 @@ def check_frontmatter(kb, doc, findings):
         missing = "corrected_by" if has_at else "corrected_at"
         findings.append(Finding("V6", doc.rel, "`%s` is missing; the pair records one edit" % missing))
 
-    # V4 / V10  root bindings
-    if doc.rel == "CONTEXT.md":
-        for key in ("scope", "language"):
-            if not doc.get(key):
-                findings.append(Finding("V4", doc.rel, "root `CONTEXT.md` is missing `%s`" % key))
-        scope = doc.get("scope")
-        if scope and scope not in SCOPES:
-            findings.append(Finding("V10", doc.rel, "`scope: %s` is outside "
-                                    "personal | customer | organization" % scope))
+    # V4  the root binds the default content language
+    if doc.rel == "CONTEXT.md" and not doc.get("language"):
+        findings.append(Finding("V4", doc.rel, "root `CONTEXT.md` is missing `language`"))
 
     # V36 / V37  versioning
     if doc.get("version") and not re.search(r"^##\s+Changelog\s*$", doc.body, re.M):
@@ -807,11 +800,13 @@ def write_index(kb, folders=None):
     """
     wanted = None if folders is None else {Path(f).resolve() for f in folders}
     changed = []
+    # The root has no INDEX.md: AGENTS.md already maps it.
+    bundles = [b for b in kb.bundles if b != kb.root]
     # Missing ones first: a parent's line points at its child's INDEX.md only once it exists.
-    for bundle in kb.bundles:
+    for bundle in bundles:
         if not (bundle / "INDEX.md").exists() and (wanted is None or bundle.resolve() in wanted):
             (bundle / "INDEX.md").write_bytes(b"---\n---\n")
-    for bundle in kb.bundles:
+    for bundle in bundles:
         index_path = bundle / "INDEX.md"
         if wanted is not None and bundle.resolve() not in wanted:
             continue
@@ -824,8 +819,10 @@ def write_index(kb, folders=None):
 
 
 def check_index(kb, findings):
-    """V17, V18 and V46: INDEX.md against the filesystem."""
+    """V17, V18 and V46: INDEX.md against the filesystem. The root has none: AGENTS.md maps it."""
     for bundle in kb.bundles:
+        if bundle == kb.root:
+            continue
         index_path = bundle / "INDEX.md"
         if not index_path.exists():
             # V46  every bundle has its INDEX.md; `--write-index` creates it
@@ -1040,25 +1037,24 @@ def check_drift(kb, findings):
                                     "last committed %s, and %s changed at %s"
                                     % (own, newest_path, newest)))
 
-    # D6  a bundle that has outgrown having no synthesis. The root's synthesis reads
-    # through `knowledge/` and its shelves, so none of them owes one here.
+    # D6  a bundle that has outgrown having no synthesis. `knowledge/`'s synthesis reads
+    # through the shelves, so neither they nor the root owe one here.
     for bundle in kb.bundles:
-        if bundle in (root, root / KNOWLEDGE) \
+        if bundle == root \
                 or (bundle.parent == root / KNOWLEDGE and bundle.name in SHELVES) \
                 or (bundle / "SYNTHESIS.md").exists():
             continue
         rel = bundle.relative_to(root).as_posix() or "."
-        own_docs = [p for p in bundle.iterdir()
-                    if p.is_file() and p.suffix == ".md" and p.name not in STRUCTURAL | INSTRUCTIONS | {NEXT}]
+        docs = subtree_docs(kb, bundle)
         with_synthesis = [b.name for b in synthesis_children(kb, bundle)
                           if (b / "SYNTHESIS.md").exists()]
         if with_synthesis:
             findings.append(Finding("D6", rel, "the child bundle `%s` has a `SYNTHESIS.md` and "
                                     "this one does not, which breaks the chain a parent synthesis "
                                     "reads" % with_synthesis[0]))
-        elif len(own_docs) >= 5:
-            findings.append(Finding("D6", rel, "%d knowledge documents and no `SYNTHESIS.md`"
-                                    % len(own_docs)))
+        elif docs >= 5:
+            findings.append(Finding("D6", rel, "%d knowledge documents in its subtree and no `SYNTHESIS.md`"
+                                    % docs))
 
     # D7  a synthesis that leaves out a child bundle: whoever stops at it never
     # learns the child exists.
@@ -1087,20 +1083,24 @@ def check_drift(kb, findings):
 
 
 def synthesis_children(kb, bundle):
-    """What a bundle's SYNTHESIS.md covers: its child bundles; at the root, the areas
+    """What a bundle's SYNTHESIS.md covers: its child bundles; for `knowledge/`, the areas
     and resources seen through their shelves, never archives; for an area, also its
     active projects."""
-    children = []
-    for child in kb.bundles:
-        if child.parent != bundle or child == bundle:
-            continue
-        if bundle == kb.root and child.name == KNOWLEDGE:
-            children += [b for b in kb.bundles if b.parent in (child / "areas", child / "resources")]
-            continue
-        children.append(child)
+    if bundle == kb.root / KNOWLEDGE:
+        return [b for b in kb.bundles if b.parent in (bundle / "areas", bundle / "resources")]
+    children = [child for child in kb.bundles if child.parent == bundle and child != bundle]
     if para(kb, bundle) == "area":
         children += area_projects(kb, bundle)
     return children
+
+
+def subtree_docs(kb, bundle):
+    """D6's count: the knowledge documents a synthesis of this bundle would read, down
+    through its synthesis children, stopping at any child already summarized."""
+    count = sum(1 for d in kb.docs if d.name not in STRUCTURAL | INSTRUCTIONS | {NEXT}
+                and kb.bundle_of(d.path) == bundle)
+    return count + sum(subtree_docs(kb, child) for child in synthesis_children(kb, bundle)
+                       if not (child / "SYNTHESIS.md").exists())
 
 
 def git_unsent(root):

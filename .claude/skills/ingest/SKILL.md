@@ -34,7 +34,7 @@ A note already in `knowledge/archives/notes/` was ingested before: update the do
 A note is ingested whole: every piece goes somewhere, or is discarded out loud.
 For each piece, decide:
 
-- **Knowledge**: which bundle. Read `SYNTHESIS.md` at the root, `knowledge/projects/INDEX.md`, `knowledge/areas/INDEX.md`, `knowledge/resources/INDEX.md`, and the candidates' `CONTEXT.md` and `SYNTHESIS.md`.
+- **Knowledge**: which bundle. Read `knowledge/SYNTHESIS.md`, `knowledge/projects/INDEX.md`, `knowledge/areas/INDEX.md`, `knowledge/resources/INDEX.md`, and the candidates' `CONTEXT.md` and `SYNTHESIS.md`.
   A goal that ends is a project; a responsibility is an area; reference with neither is a resource.
   If nothing fits: first try widening an existing area (rename or broaden its `CONTEXT.md`), then propose a new bundle: its path and its `CONTEXT.md` (`description`, `language` if it differs, two lines on why; a project adds `area`, `due` if any and `## Done when`, and gets a `next.md`; an area adds `## Standard`).
   A new project always has an area; propose a new area only when no existing one can be widened to hold it.
@@ -64,9 +64,10 @@ If the owner refuses part of it, say what stays unabsorbed: that note stays in `
 
 ## 4. Synthesis
 
-For every bundle touched, its area if it is a project, and the root, draft the change to each `SYNTHESIS.md` that exists: bump `version`, add a `## Changelog` line.
+For every bundle touched, its area if it is a project, and `knowledge/`, draft the change to each `SYNTHESIS.md` that exists: bump `version`, add a `## Changelog` line.
 A synthesis says only what its documents and its children's syntheses say; an area's children include its projects.
-Create a bundle's `SYNTHESIS.md` when `--drift` reports D6 for it, or when the owner asks.Show the synthesis diffs in the same single approval as step 3.
+Create a bundle's `SYNTHESIS.md` when `--drift` reports D6 for it, or when the owner asks.
+Show the synthesis diffs in the same single approval as step 3.
 
 ## 5. Archive the notes
 

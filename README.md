@@ -17,8 +17,6 @@ Questions go to the agent too, and it finds the answer in what it filed:
 - "What did that video say about sleep?"
 - "Where's the rental contract from last spring?"
 
-Built on Matt Pocock's [home repo pattern](https://www.aihero.dev/the-home-repo-pattern).
-
 ## Try it
 
 Paste this into Claude Code, on a computer:

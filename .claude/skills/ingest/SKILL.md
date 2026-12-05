@@ -39,10 +39,12 @@ For each piece, decide:
   If nothing fits: first try widening an existing area (rename or broaden its `CONTEXT.md`), then propose a new bundle: its path and its `CONTEXT.md` (`description`, `language` if it differs, two lines on why; a project adds `area`, `due` if any and `## Done when`, and gets a `next.md`; an area adds `## Standard`).
   A new project always has an area; propose a new area only when no existing one can be widened to hold it.
 - **To-do**: an action the owner has to take goes into the `next.md` of its project (or of its area) as `- [ ] <action> (YYYY-MM-DD)`, the date of the note.
-  A to-do with no project: say so and ask where it goes.
+  A to-do with no project is a doubt: it goes into the question of step 3.
 - **Discard**: a piece that yields nothing (shopping list, a passing remark) is discarded and listed in the report ("discarded: shopping list").
 
-The placement goes into the single approval of step 3; write nothing into a new bundle before it.
+Placement is yours.
+The owner decides only what the Guardrails of `AGENTS.md` reserve to them (a new project or area; widening, renaming or merging an area; any `CONTEXT.md`; an artifact with `delivered`) and your doubts (a piece fits two bundles equally well, project or area unclear).
+Those pieces become the one question of step 3; write nothing into a new bundle before the owner's answer.
 A topic worth less than one document is not a bundle.
 
 ## 3. Write
@@ -58,20 +60,20 @@ A topic worth less than one document is not a bundle.
 Add typed `links.forward` to related documents and the inverse `links.backward` in each target.
 A document distilled from a `.kb.md` links to it with `rel: summarizes`.
 
-Every change to an existing file (extensions, `links.backward`, `next.md`, synthesis, a widened area) goes into one diff that the owner approves before you write it.
-New documents are written without asking; the diff lists them too, with the discards, so one message shows the whole ingest.
-If the owner refuses part of it, say what stays unabsorbed: that note stays in `inbox/`.
+Write everything else now, without asking: new documents, extensions, `links.backward`, `next.md`, syntheses (step 4).
+If pieces need the owner (step 2), ask one question for the whole ingest, with your recommendation, once the rest is written and committed.
+Their note stays in `inbox/` until the owner answers; then write those pieces and archive the note.
 
 ## 4. Synthesis
 
 For every bundle touched, its area if it is a project, and `knowledge/`, draft the change to each `SYNTHESIS.md` that exists: bump `version`, add a `## Changelog` line.
 A synthesis says only what its documents and its children's syntheses say; an area's children include its projects.
 Create a bundle's `SYNTHESIS.md` when `--drift` reports D6 for it, or when the owner asks.
-Show the synthesis diffs in the same single approval as step 3.
+Write them without asking.
 
 ## 5. Archive the notes
 
-Each note whose every piece is placed or discarded leaves the inbox, unless it is today's:
+Each note whose every piece is placed or discarded leaves the inbox, unless it is today's; a note waiting for the owner's answer stays:
 
 ```bash
 python .claude/lint.py --move "inbox/<note>.md" "knowledge/archives/notes/<YYYY>/<note>.md"
@@ -86,7 +88,7 @@ python .claude/lint.py --write-index
 ```
 
 Fix the findings in the files you wrote in this ingest.
-A finding in any other existing file: show the fix and ask.
+A finding in any other file: fix it if the Guardrails let you write it without asking, otherwise show the fix and ask.
 Then commit, the moved notes and the regenerated indexes included (the preflight already stopped on changes you did not make), and run the drift checks on the commit:
 
 ```bash
@@ -99,4 +101,5 @@ Resolve each new finding in another commit, or bring it to the owner; then push 
 [ -z "$(git remote)" ] || git push
 ```
 
-Report the files written, the to-dos added, the discards, and the notes or URL they came from.
+Report, short: where each piece went (files written, to-dos added), one line per synthesis changed, the discards, and the notes or URL they came from.
+End with the question, if any.

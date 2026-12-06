@@ -150,6 +150,7 @@ The repos the owner develops from here, and how to create or clone one: `develop
 ## Git
 
 Work directly on `main`.
+When a session starts on a branch other than `main` (claude.ai/code, the phone), work and commit there, then ask the owner before merging into `main` and pushing.
 The home may have no remote: the steps that talk to `origin` run only when `git remote` lists it.
 Every operation that writes starts like this:
 

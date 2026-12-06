@@ -44,7 +44,7 @@ Then ask everything in one message, numbered, with a default where there is one:
 2. Two or three areas: responsibilities that never end (health, work, home, finances, a side business). Broad names: `travel`, not `usa-trip`.
 3. One goal they are working on now, that will end: it becomes the first project. When is it done, is there a due date, and which area does it serve?
 4. Obsidian, to write notes and browse the graph: yes or no. Without it, notes are plain files in `inbox/`, written with any editor.
-5. A private GitHub repo, to back the home up and use it from claude.ai/code or a phone: yes or no.
+5. A private GitHub repo, to back the home up and use it from claude.ai/code or the Claude app on a phone. The phone also needs the Claude GitHub App on the repo and a paid Claude plan: yes or no.
 6. Only if git has no name or email: their name and email for commits.
 
 Ask nothing else afterwards; decide the rest yourself and show it at the end.
@@ -98,7 +98,7 @@ If a tool cannot be set up now, go on without it and say how to add it later.
      }
      ```
    Then tell the owner: open the home's folder as a vault, turn on community plugins, install and enable "Git" (Obsidian Git); its settings are already there.
-8. Make it theirs: delete this file, delete the first line of `AGENTS.md` (the one about `BOOTSTRAP.md`), and replace `README.md` with two lines in the content language: "# <name>'s home" and "A second brain kept with an agent, seeded from [second-brain](https://github.com/JuliusMaliwat/second-brain) v1.1.0. Agents start from `AGENTS.md`."
+8. Make it theirs: delete this file, delete the bold line about `BOOTSTRAP.md` at the top of `AGENTS.md`, and replace `README.md` with two lines in the content language: "# <name>'s home" and "A second brain kept with an agent, seeded from [second-brain](https://github.com/JuliusMaliwat/second-brain) v1.1.1. Agents start from `AGENTS.md`."
    Keep `LICENSE`: it covers the seed's code.
 9. `python .claude/lint.py --write-index`, then `python .claude/lint.py --drift`. Only D20 (uncommitted changes) may remain; fix anything else.
 10. The first commit: `git add -A && git commit -m "chore: set up the home"`.
@@ -115,4 +115,9 @@ For this first time, the `ingest` skill is not loaded: read `.claude/skills/inge
 ## 6. Close
 
 Tell the owner: "From now on, open the agent inside the home (`cd ~/second-brain`, then start it), so its skills (`ingest`, `review`, `interview`) and the lint hook load."
-With GitHub, the home also works from claude.ai/code and the Claude app on a phone: pick the repo when starting a session.
+With GitHub, tell the owner how to use the home from a phone:
+
+1. On claude.ai, connect GitHub and install the Claude GitHub App on this repo only (https://claude.ai/connect-github). It needs a paid Claude plan.
+2. On the phone, open the Claude app, go to the Code tab, and pick the repo when starting a session.
+3. Paste a link and write "save" or "ingest": the agent files it as it does at the desk.
+4. A session on the phone works on its own branch. When the agent asks, say yes to merging it into `main`; the next session at the desk pulls it.

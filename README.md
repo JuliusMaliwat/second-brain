@@ -24,3 +24,7 @@ Paste this into Claude Code, on a computer:
     Clone https://github.com/JuliusMaliwat/second-brain into ~/second-brain and set it up with me.
 
 Five questions, and the first thing gets filed in the same session.
+
+## Credits
+
+The `baoyu-youtube-transcript` skill comes from [baoyu-skills](https://github.com/JimLiu/baoyu-skills/tree/bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c/skills/baoyu-youtube-transcript) (MIT).

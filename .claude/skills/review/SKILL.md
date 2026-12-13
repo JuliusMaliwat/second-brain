@@ -1,9 +1,9 @@
 ---
 name: review
-description: The weekly PARA review of the home - proposes projects to archive, areas to merge or widen, stale inbox notes and stale next.md actions, and applies only what the owner approves. Use when the owner says "review", "/review" or "weekly review".
+description: The weekly PARA review of the home - proposes projects to archive, areas to merge or widen, stale inbox notes and stale next.md actions, and applies only what the user approves. Use when the user says "review", "/review" or "weekly review".
 ---
 
-Follow the Knowledge section of the root `AGENTS.md`; read it first.
+Follow `knowledge/AGENTS.md`; read it first.
 
 ## 0. Preflight
 
@@ -19,7 +19,7 @@ Today is the date of the review.
 
 One message, one numbered list, each item with your recommendation and its reason:
 
-- **Projects to archive**: `due` passed, `## Done when` met, or idle: no commit touches the bundle in 60 days (`git log -1 --format=%cs -- <folder>`) and no `next.md` action is dated within the last 60 days.
+- **Projects to archive**: `due` passed, `## Done when` met, or idle: no commit touches its folder in 60 days (`git log -1 --format=%cs -- <folder>`) and no `next.md` action is dated within the last 60 days.
   For each, what lasts and where it goes first (for a trip: preferences and places to `knowledge/areas/travel`), and the open actions of its `next.md` (move to the area, or drop).
 - **Areas to merge or widen**: an area with fewer than 2 between projects and documents, or two areas a broader name would hold.
   Propose the new name and the moves.
@@ -29,12 +29,12 @@ One message, one numbered list, each item with your recommendation and its reaso
 
 Nothing found in a group: skip it. Nothing at all: say so in one line and stop.
 
-## 3. Apply what the owner approves
+## 3. Apply what the user approves
 
-- Extract what lasts first, as a normal edit, in the same diff the owner approved.
+- Extract what lasts first, as a normal edit, in the same diff the user approved.
 - Archive with `python .claude/lint.py --move knowledge/projects/<x> knowledge/archives/projects/<x>`, then add `archived: YYYY-MM-DD` to its `CONTEXT.md`.
 - Merge or widen areas with `--move`, then point each project's `area` at the result (`--move` already rewrote the links to a moved area).
-- Update the `SYNTHESIS.md` of each area touched and `knowledge/SYNTHESIS.md`: an archived bundle leaves it. Bump `version`, add a `## Changelog` line.
+- Update the `SYNTHESIS.md` of each area touched and `knowledge/SYNTHESIS.md`: an archived project leaves it. Bump `version`, add a `## Changelog` line.
 - Inbox notes go through the `ingest` skill.
 
 ## 4. Validate and checkpoint
@@ -49,10 +49,10 @@ Resolve every finding, then commit and run the drift checks on the commit:
 git add -A && git commit -m "review: <what>" && python .claude/lint.py --drift
 ```
 
-Resolve each new finding in another commit, or bring it to the owner; then push if `origin` exists:
+Resolve each new finding in another commit, or bring it to the user; then push if `origin` exists:
 
 ```bash
 [ -z "$(git remote)" ] || git push
 ```
 
-Report what moved, what was extracted, and what the owner left for next time.
+Report what moved, what was extracted, and what the user left for next time.

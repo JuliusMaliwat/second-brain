@@ -34,6 +34,8 @@ FILES = {
     "k/a.md": "---\ntype: note\nlinks:\n  forward:\n    - target: b.md\n      rel: related\n---\n",
     "k/b.md": "---\ntype: note\n---\n",
     "k/AGENTS.md": "# k\n\nRelations go between `<!-- relations:start -->` and `<!-- relations:end -->`.\n",
+    "k/CLAUDE.md": "@AGENTS.md\n",
+    "s/AGENTS.md": "# s, with no CLAUDE.md beside it\n",
     "k/CONTEXT.md": "---\ndescription: k\n---\n",
     "k/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n- [c](c/INDEX.md): c\n\n## Changelog\n",
     "k/c/CONTEXT.md": "---\ndescription: c\n---\n",
@@ -43,7 +45,6 @@ FILES = {
     "s/clean.md": "---\ntype: artifact\n---\n\nWhat I learned at work.\n",
     "s/ideas.md": "---\ntype: backlog\n---\n\n- Acme story\n",
     # PARA: the shelves sit under knowledge/; a clean project and area, then one fault each.
-    "knowledge/CONTEXT.md": "---\ndescription: knowledge\n---\n",
     # knowledge/'s synthesis covers areas and resources through their shelves, never projects or archives.
     "knowledge/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n- [travel](areas/travel/INDEX.md)\n"
                               "- [bare](areas/bare/INDEX.md)\n- [big](areas/big/INDEX.md)\n\n## Changelog\n",
@@ -52,7 +53,7 @@ FILES = {
     **{"knowledge/projects/p%d/%s" % (i, name): (PROJECT % ("p", "big", "2027-01-01") if name == "CONTEXT.md"
                                                 else "---\ntype: note\n---\n")
        for i in range(5) for name in ("CONTEXT.md", "a.md", "b.md", "c.md", "d.md")},
-    # Five empty child bundles hold nothing to summarize; a child with its synthesis is already summarized.
+    # Five empty child folders hold nothing to summarize; a child with its synthesis is already summarized.
     **{"hollow/c%d/CONTEXT.md" % i: "---\ndescription: c\n---\n" for i in range(5)},
     "hollow/CONTEXT.md": "---\ndescription: hollow\n---\n",
     "deep/CONTEXT.md": "---\ndescription: deep\n---\n",
@@ -60,11 +61,15 @@ FILES = {
     "deep/inner/CONTEXT.md": "---\ndescription: inner\n---\n",
     "deep/inner/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n## Changelog\n",
     **{"deep/inner/n%d.md" % i: "---\ntype: note\n---\n" for i in range(5)},
-    "knowledge/areas/CONTEXT.md": "---\ndescription: areas\n---\n",
     "knowledge/areas/travel/CONTEXT.md": "---\ndescription: travel\n---\n\n## Standard\n",
     "knowledge/areas/travel/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n## Changelog\n",
+    # V53: `type` is closed in knowledge/, and `source` is for every .kb.md and only there.
+    "knowledge/areas/travel/guide.md": "---\ntype: guide\n---\n",
+    "knowledge/areas/travel/copy.md": "---\ntype: source\n---\n",
+    "knowledge/areas/travel/page.kb.md": "---\ntype: note\nresource: https://example.com\n---\n",
+    "knowledge/areas/travel/good.kb.md": "---\ntype: source\nresource: https://example.com\n---\n",
+    "knowledge/areas/travel/cv.md": "---\ntype: artifact\n---\n",
     "knowledge/areas/bare/CONTEXT.md": "---\ndescription: bare\n---\n",
-    "knowledge/projects/CONTEXT.md": "---\ndescription: projects\n---\n",
     "knowledge/projects/trip/CONTEXT.md": PROJECT % ("trip", "travel", "2027-05-11"),
     "knowledge/projects/trip/next.md": "---\ntype: next\n---\n\n- [ ] book (2026-11-25)\n",
     "knowledge/projects/trip/plan.md": "---\ntype: note\n"
@@ -85,15 +90,24 @@ findings = lint.run(home, drift=True)
 found = {(f.code, f.path) for f in findings}
 d7 = sorted(f.message for f in findings if f.code == "D7")
 # c is linked and d is not; travel's synthesis owes its project.
-assert d7 == ["does not link the child bundle `d`", "does not link the child bundle `trip`"], d7
+assert d7 == ["does not link the child folder `d`", "does not link the child folder `trip`"], d7
 # Markers quoted inline in prose are not a relations block: --write-index leaves the file alone.
 prose = (home / "k/AGENTS.md").read_text(encoding="utf-8")
 lint.write_relations(lint.KnowledgeBase(home))
 assert (home / "k/AGENTS.md").read_text(encoding="utf-8") == prose
-assert ("V46", "INDEX.md") not in found, "the root owes no INDEX.md"
+assert not {("V46", "INDEX.md"), ("V46", "knowledge/INDEX.md")} & found, "the root and knowledge/ owe no INDEX.md"
+assert ("V46", "knowledge/areas/INDEX.md") in found, "a shelf with no CONTEXT.md still owes its INDEX.md"
 # --write-index creates the missing INDEX.md, but never the root's, and V46 goes quiet.
 lint.write_index(lint.KnowledgeBase(home))
 assert not (home / "INDEX.md").exists(), "--write-index created the root INDEX.md"
+assert not (home / "knowledge/INDEX.md").exists(), "--write-index created knowledge/INDEX.md"
+# knowledge/ has neither INDEX.md nor CONTEXT.md, and D7 still reads its synthesis.
+top = home / "knowledge/SYNTHESIS.md"
+text = top.read_text(encoding="utf-8")
+top.write_text(text.replace("- [bare](areas/bare/INDEX.md)\n", ""), encoding="utf-8", newline="\n")
+missed = [f.message for f in lint.run(home, drift=True) if (f.code, f.path) == ("D7", "knowledge/SYNTHESIS.md")]
+assert missed == ["does not link the child folder `bare`"], missed
+top.write_text(text, encoding="utf-8", newline="\n")
 assert not any(f.code == "V46" for f in lint.run(home)), "V46 after --write-index"
 assert "](c/INDEX.md)" in (home / "k/INDEX.md").read_text(encoding="utf-8"), "parent points at child CONTEXT.md"
 # An area's index lists its projects; the projects index is the dashboard.
@@ -103,7 +117,7 @@ assert "](trip/INDEX.md): area travel, due 2027-05-11, trip" in (home / "knowled
 # Without Obsidian: no V15 (asserted through `clean` below), and no graph is written.
 assert lint.write_graph(lint.KnowledgeBase(home)) is None and not (home / ".obsidian").exists()
 # Graph: a project is its area lighter, the inbox orange, archives out of the global view.
-colors = lint.bundle_colors(lint.KnowledgeBase(home))
+colors = lint.folder_colors(lint.KnowledgeBase(home))
 assert colors["knowledge/projects/trip"] == lint.lighten(colors["knowledge/areas/travel"]), colors
 assert colors["inbox"] == lint.INBOX_ORANGE and "archives" not in lint.GRAPH_FILTER
 expected = {("V5", "k/outside.kb.md"), ("V5", "k/missing.kb.md"), ("V42", "sub/CLAUDE.md"),
@@ -125,6 +139,10 @@ clean = ("AGENTS.md", "README.md", "BOOTSTRAP.md", "LICENSE", ".obsidian/app.jso
          "knowledge/areas/travel/CONTEXT.md")
 assert not any(p.startswith(("inbox/", "templates/", "development/")) or p in clean for _, p in found), found
 assert not any(p == "knowledge/projects/trip/plan.md" and c != "V44" for c, p in found), found
+v42 = {p for c, p in found if c == "V42"}
+assert v42 == {"sub/CLAUDE.md", "s/AGENTS.md"}, v42
+v53 = {p for c, p in found if c == "V53"}
+assert v53 == {"knowledge/areas/travel/%s" % n for n in ("guide.md", "copy.md", "page.kb.md")}, v53
 
 # --move: archive the project and the note it came from; every link follows, both ways.
 lint.move(home, home / "inbox/day one.md", home / "knowledge/archives/notes/2026/day one.md")
@@ -186,5 +204,11 @@ assert d1() == set(), d1()
 # A changed body makes the parent stale.
 commit(4, {"p/c/SYNTHESIS.md": D1_FILES["p/c/SYNTHESIS.md"].replace("x.", "y.")})
 assert d1() == {"p/SYNTHESIS.md"}, d1()
+# knowledge/ has neither INDEX.md nor CONTEXT.md, and D1 still reads its synthesis.
+commit(5, {"knowledge/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\n- [a](areas/a/INDEX.md)\n\n## Changelog\n",
+           "knowledge/areas/a/SYNTHESIS.md": "---\ntype: synthesis\nversion: 1\n---\n\nx\n\n## Changelog\n"})
+assert d1() == {"p/SYNTHESIS.md"}, d1()
+commit(6, {"knowledge/areas/a/SYNTHESIS.md": "---\ntype: synthesis\nversion: 2\n---\n\ny\n\n## Changelog\n"})
+assert d1() == {"p/SYNTHESIS.md", "knowledge/SYNTHESIS.md"}, d1()
 tmpdir.cleanup()
 print("ok")

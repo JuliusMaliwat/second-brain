@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""lint: the validator for this home's knowledge contract (AGENTS.md, Knowledge).
+"""lint: the validator for this home's knowledge contract (knowledge/AGENTS.md).
 
 Decides every mechanical rule of the contract. Violations are true the instant a
 file is written; drift means every file is valid and the home is out of sync.
@@ -8,7 +8,7 @@ Nothing here blocks: findings are reported, never written to a file.
 Standard library only, so it runs on any machine with Python and no install step.
 
 The root is the folder holding `.claude/`. Notes (`inbox/`, `knowledge/archives/notes/`) and the
-daily template are never validated: notes are raw, and the owner's alone.
+daily template are never validated: notes are raw, and the user's alone.
 
 Usage
   lint.py                     violations across the home
@@ -51,6 +51,8 @@ SHELVES = {"projects", "areas", "resources", "archives"}
 ANCHORS = ("INDEX.md", "CONTEXT.md", "AGENTS.md")
 # A project's open actions: read by `review`, never summarized by a synthesis.
 NEXT = "next.md"
+# What a document in `knowledge/` can be; every `.kb.md` is a source, and nothing else is.
+TYPES = ("note", "source", "artifact")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif", ".bmp"}
 
@@ -311,19 +313,23 @@ class Document:
 class KnowledgeBase:
     def __init__(self, root):
         self.root = root.resolve()
+        # Their AGENTS.md maps them: no INDEX.md, and no CONTEXT.md needed to count as a folder.
+        self.mapped = (self.root, self.root / KNOWLEDGE)
         self.docs = []
         self.other_files = []
-        self.bundles = []
+        self.folders = []
         self._scan()
         self.by_rel = {d.rel: d for d in self.docs}
 
     def _scan(self):
+        knowledge = self.root / KNOWLEDGE
         for dirpath, dirnames, filenames in os.walk(self.root):
             here = Path(dirpath)
             dirnames[:] = sorted(d for d in dirnames if not d.startswith(".")
                                  and not is_unvalidated(self.root, here / d))
-            if "INDEX.md" in filenames or "CONTEXT.md" in filenames or here == self.root:
-                self.bundles.append(here)
+            if "INDEX.md" in filenames or "CONTEXT.md" in filenames or here in self.mapped \
+                    or (here.parent == knowledge and here.name in SHELVES):
+                self.folders.append(here)
             for name in sorted(filenames):
                 if name.startswith("."):
                     continue
@@ -333,11 +339,11 @@ class KnowledgeBase:
                 else:
                     self.other_files.append(path)
 
-    def bundle_of(self, path):
-        """The nearest enclosing bundle folder."""
+    def folder_of(self, path):
+        """The nearest enclosing knowledge folder."""
         folder = path.parent if path.is_file() else path
         while True:
-            if folder in self.bundles or folder == self.root:
+            if folder in self.folders or folder == self.root:
                 return folder
             folder = folder.parent
 
@@ -359,10 +365,10 @@ def is_unvalidated(root, path):
     return any(rel == u or rel.startswith(u + "/") for u in UNVALIDATED)
 
 
-def para(kb, bundle):
-    """A bundle's PARA kind, read from its folder: project, area, resource, archived or None."""
+def para(kb, folder):
+    """A folder's PARA kind, read from its path: project, area, resource, archived or None."""
     try:
-        parts = bundle.relative_to(kb.root / KNOWLEDGE).parts
+        parts = folder.relative_to(kb.root / KNOWLEDGE).parts
     except ValueError:
         return None
     if len(parts) == 2 and parts[0] in ("projects", "resources"):
@@ -383,7 +389,7 @@ def project_area(kb, project):
 
 def area_projects(kb, area):
     """The active projects whose `area` is this folder."""
-    return [p for p in kb.bundles if para(kb, p) == "project" and project_area(kb, p) == area.resolve()]
+    return [p for p in kb.folders if para(kb, p) == "project" and project_area(kb, p) == area.resolve()]
 
 
 def is_external(target):
@@ -440,21 +446,24 @@ def as_list(value):
 # ─────────────────────────────────────────────────────────── violations
 
 def check_instructions(doc, findings):
-    # V42  a CLAUDE.md is a one-line pointer to the AGENTS.md beside it
+    # V42  a CLAUDE.md is a one-line pointer to the AGENTS.md beside it, and every AGENTS.md
+    # has one: Claude Code loads only CLAUDE.md on its own
+    if doc.name == "AGENTS.md" and not (doc.path.parent / "CLAUDE.md").exists():
+        findings.append(Finding("V42", doc.rel, "no `CLAUDE.md` beside it, with the one line `@AGENTS.md`"))
     if doc.name == "CLAUDE.md" and doc.raw.strip() != "@AGENTS.md":
         findings.append(Finding("V42", doc.rel, "`CLAUDE.md` is not the one line `@AGENTS.md`"))
 
 
 def check_forbidden(kb, doc, findings):
-    # V45  an artifact names none of its bundle's `forbidden_terms`
+    # V45  an artifact names none of its folder's `forbidden_terms`
     if doc.get("type") != "artifact":
         return
-    context = kb.by_rel.get((kb.bundle_of(doc.path) / "CONTEXT.md").relative_to(kb.root).as_posix())
+    context = kb.by_rel.get((kb.folder_of(doc.path) / "CONTEXT.md").relative_to(kb.root).as_posix())
     # The generated relations list file paths, which are never published.
     text = (str(doc.get("title") or "") + "\n" + RELATIONS_RE.sub("\n", doc.body)).casefold()
     for term in as_list(context.get("forbidden_terms") if context else None):
         if str(term).casefold() in text:
-            findings.append(Finding("V45", doc.rel, "names `%s`, a forbidden term of its bundle" % term))
+            findings.append(Finding("V45", doc.rel, "names `%s`, a forbidden term of its folder" % term))
 
 
 def check_resource(doc, findings):
@@ -465,6 +474,17 @@ def check_resource(doc, findings):
     if match and not is_external(match.group(1)):
         findings.append(Finding("V5", doc.rel, "`resource` is a relative path; a file is plain text, "
                                 "a page is a URL: %s" % value))
+
+
+def check_type(doc, findings):
+    """V53: `type` is closed in `knowledge/`. A missing one is V1's."""
+    value = doc.get("type")
+    if not value or not doc.rel.startswith(KNOWLEDGE + "/") or doc.name in ("CONTEXT.md", "INDEX.md"):
+        return
+    fixed = {"SYNTHESIS.md": "synthesis", NEXT: "next"}.get(doc.name)
+    allowed = (fixed,) if fixed else ("source",) if doc.is_ingested else tuple(x for x in TYPES if x != "source")
+    if value not in allowed:
+        findings.append(Finding("V53", doc.rel, "`type: %s`; here it is %s" % (value, " or ".join(allowed))))
 
 
 def check_frontmatter(kb, doc, findings):
@@ -483,6 +503,8 @@ def check_frontmatter(kb, doc, findings):
     # V1  type on every knowledge document
     if not doc.is_structural and not doc.get("type"):
         findings.append(Finding("V1", doc.rel, "knowledge document with no `type`"))
+
+    check_type(doc, findings)
 
     # V2  resource on every ingested document
     if doc.is_ingested and not doc.get("resource"):
@@ -661,20 +683,20 @@ def check_files_and_folders(kb, findings):
 
 
 def check_para(kb, findings):
-    """V47 to V49: what a bundle owes for the PARA shelf it sits on."""
+    """V47 to V49: what a folder owes for the PARA shelf it sits on."""
     areas = kb.root / KNOWLEDGE / "areas"
-    for bundle in kb.bundles:
-        kind = para(kb, bundle)
+    for folder in kb.folders:
+        kind = para(kb, folder)
         if not kind:
             continue
-        rel = bundle.relative_to(kb.root).as_posix()
+        rel = folder.relative_to(kb.root).as_posix()
         context = kb.by_rel.get(rel + "/CONTEXT.md")
         if context is None:
-            findings.append(Finding("V47", rel, "a %s bundle with no `CONTEXT.md`" % kind))
+            findings.append(Finding("V47", rel, "a %s folder with no `CONTEXT.md`" % kind))
             continue
         # V47  every project has an area, and it exists
         if kind == "project":
-            area = project_area(kb, bundle)
+            area = project_area(kb, folder)
             if area is None:
                 findings.append(Finding("V47", context.rel, "a project with no `area`"))
             elif not (area.is_dir() and area.is_relative_to(areas) and area != areas):
@@ -684,9 +706,9 @@ def check_para(kb, findings):
         section = {"project": "Done when", "area": "Standard"}.get(kind)
         if section and not re.search(r"^##\s+%s\s*$" % section, context.body, re.M):
             findings.append(Finding("V48", context.rel, "no `## %s` section" % section))
-        if kind == "project" and not (bundle / NEXT).is_file():
+        if kind == "project" and not (folder / NEXT).is_file():
             findings.append(Finding("V48", rel, "a project with no `next.md`"))
-        # V49  dates are YYYY-MM-DD, and an archived bundle says when
+        # V49  dates are YYYY-MM-DD, and an archived project says when
         for key in ("due", "archived"):
             value = str(context.get(key) or "")
             if value and not DATE_RE.match(value):
@@ -759,14 +781,15 @@ def project_line(kb, project, with_area):
     return ", ".join(parts + [p for p in (describe(kb, project),) if p])
 
 
-def index_children(kb, bundle):
+def index_children(kb, folder):
     """Every child of a folder its INDEX.md owes a line, in name order, then an
     area's active projects.
 
     One definition, read by V17 and by the writer, so the two cannot drift.
     """
     entries = []
-    for child in sorted(bundle.iterdir()):
+    # Case-insensitive, so Windows (whose paths compare that way) and Linux agree.
+    for child in sorted(folder.iterdir(), key=lambda c: (c.name.lower(), c.name)):
         if child.name.startswith("."):
             continue
         if child.is_file():
@@ -779,38 +802,37 @@ def index_children(kb, bundle):
         is_project = para(kb, child) == "project"
         entries.append(IndexEntry(child, project_line(kb, child, True) if is_project
                                   else describe(kb, child)))
-    if para(kb, bundle) == "area":
-        for project in area_projects(kb, bundle):
-            base = os.path.relpath(project.parent, bundle).replace(os.sep, "/") + "/"
+    if para(kb, folder) == "area":
+        for project in area_projects(kb, folder):
+            base = os.path.relpath(project.parent, folder).replace(os.sep, "/") + "/"
             entries.append(IndexEntry(project, project_line(kb, project, False), base))
     return entries
 
 
-def index_text(kb, bundle):
+def index_text(kb, folder):
     """What this folder's INDEX.md says, derived whole, with an empty frontmatter."""
     lines = ["---", "---", "", "# Index", ""]
-    lines += [entry.line for entry in index_children(kb, bundle)]
+    lines += [entry.line for entry in index_children(kb, folder)]
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def write_index(kb, folders=None):
-    """Write the INDEX.md of every bundle, creating a missing one, and return what moved.
+    """Write the INDEX.md of every folder, creating a missing one, and return what moved.
 
     Writes LF, as `.gitattributes` says, so Windows and Obsidian agree byte for byte.
     """
     wanted = None if folders is None else {Path(f).resolve() for f in folders}
     changed = []
-    # The root has no INDEX.md: AGENTS.md already maps it.
-    bundles = [b for b in kb.bundles if b != kb.root]
+    owed = [b for b in kb.folders if b not in kb.mapped]
     # Missing ones first: a parent's line points at its child's INDEX.md only once it exists.
-    for bundle in bundles:
-        if not (bundle / "INDEX.md").exists() and (wanted is None or bundle.resolve() in wanted):
-            (bundle / "INDEX.md").write_bytes(b"---\n---\n")
-    for bundle in bundles:
-        index_path = bundle / "INDEX.md"
-        if wanted is not None and bundle.resolve() not in wanted:
+    for folder in owed:
+        if not (folder / "INDEX.md").exists() and (wanted is None or folder.resolve() in wanted):
+            (folder / "INDEX.md").write_bytes(b"---\n---\n")
+    for folder in owed:
+        index_path = folder / "INDEX.md"
+        if wanted is not None and folder.resolve() not in wanted:
             continue
-        text = index_text(kb, bundle)
+        text = index_text(kb, folder)
         if index_path.exists() and index_path.read_text(encoding="utf-8", errors="replace") == text:
             continue
         index_path.write_bytes(text.encode("utf-8"))
@@ -819,13 +841,13 @@ def write_index(kb, folders=None):
 
 
 def check_index(kb, findings):
-    """V17, V18 and V46: INDEX.md against the filesystem. The root has none: AGENTS.md maps it."""
-    for bundle in kb.bundles:
-        if bundle == kb.root:
+    """V17, V18 and V46: INDEX.md against the filesystem, save the root's and `knowledge/`'s."""
+    for folder in kb.folders:
+        if folder in kb.mapped:
             continue
-        index_path = bundle / "INDEX.md"
+        index_path = folder / "INDEX.md"
         if not index_path.exists():
-            # V46  every bundle has its INDEX.md; `--write-index` creates it
+            # V46  every folder has its INDEX.md; `--write-index` creates it
             findings.append(Finding("V46", index_path.relative_to(kb.root).as_posix(),
                                     "is missing; run `--write-index`"))
             continue
@@ -838,11 +860,11 @@ def check_index(kb, findings):
             return name in mentioned or re.search(re.escape(name), text) is not None
 
         # V18  a dot folder that found its way in
-        for child in sorted(bundle.iterdir()):
+        for child in sorted(folder.iterdir()):
             if child.name.startswith(".") and is_mentioned(child.name):
                 findings.append(Finding("V18", rel_index, "lists the dot folder `%s`" % child.name))
 
-        for entry in index_children(kb, bundle):
+        for entry in index_children(kb, folder):
             if not is_mentioned(entry.name):
                 findings.append(Finding("V17", rel_index, "omits `%s`" % entry.name))
 
@@ -940,13 +962,13 @@ def slot_colors(names, palette):
     return colors
 
 
-def bundle_colors(kb):
+def folder_colors(kb):
     """{folder relative to the root: rgb}. A top-level area takes a palette color, a
     nested area is its parent lighter, a project is its area lighter, a resource is
     muted, the inbox is orange."""
     def under(shelf):
         top = kb.root / KNOWLEDGE / shelf
-        return sorted(b.relative_to(top).as_posix() for b in kb.bundles
+        return sorted(b.relative_to(top).as_posix() for b in kb.folders
                       if b != top and b.is_relative_to(top))
     a, p, r = (KNOWLEDGE + "/" + s + "/" for s in ("areas", "projects", "resources"))
     areas = under("areas")
@@ -966,8 +988,8 @@ def bundle_colors(kb):
 
 
 def graph_settings(kb):
-    colors = bundle_colors(kb)
-    # Obsidian applies the first group that matches: deeper bundles first.
+    colors = folder_colors(kb)
+    # Obsidian applies the first group that matches: deeper folders first.
     order = sorted(colors, key=lambda rel: (-rel.count("/"), rel))
     groups = [{"query": r"path:/^%s\//" % rel.replace("/", r"\/"),
                "color": {"a": 1, "rgb": colors[rel]}} for rel in order]
@@ -1036,26 +1058,26 @@ def check_drift(kb, findings):
 
     # D1  a synthesis older than what it abstracts. Never filesystem mtime: a
     # fresh clone stamps every file with the checkout time. Instructions and the
-    # derived INDEX.md are not knowledge; a new child bundle is D7's.
-    for bundle in kb.bundles:
-        synthesis = bundle / "SYNTHESIS.md"
+    # derived INDEX.md are not knowledge; a new child folder is D7's.
+    for folder in kb.folders:
+        synthesis = folder / "SYNTHESIS.md"
         if not synthesis.exists():
             continue
         own = git_last_commit(root, synthesis)
         if own is None:
             continue
         newest, newest_path = None, None
-        for child in bundle.rglob("*.md"):
+        for child in folder.rglob("*.md"):
             parts = child.relative_to(root).parts
             if child == synthesis or is_unvalidated(root, child) or any(p.startswith(".") for p in parts):
                 continue
             # Development specs evolve the home's repos; no synthesis abstracts them.
             if parts[0] == "development":
                 continue
-            # CONTEXT.md is why the bundle exists, which a synthesis does not summarize.
+            # CONTEXT.md is why the folder exists, which a synthesis does not summarize.
             if child.name in INSTRUCTIONS or child.name in ("INDEX.md", NEXT, "CONTEXT.md"):
                 continue
-            if kb.bundle_of(child) != bundle and child.name != "SYNTHESIS.md":
+            if kb.folder_of(child) != folder and child.name != "SYNTHESIS.md":
                 continue
             stamp = git_last_commit(root, child)
             # A child synthesis closed with only a changelog line would cascade up to the top.
@@ -1069,38 +1091,38 @@ def check_drift(kb, findings):
                                     "last committed %s, and %s changed at %s"
                                     % (own, newest_path, newest)))
 
-    # D6  a bundle that has outgrown having no synthesis. `knowledge/`'s synthesis reads
+    # D6  a folder that has outgrown having no synthesis. `knowledge/`'s synthesis reads
     # through the shelves, so neither they nor the root owe one here.
-    for bundle in kb.bundles:
-        if bundle == root \
-                or (bundle.parent == root / KNOWLEDGE and bundle.name in SHELVES) \
-                or (bundle / "SYNTHESIS.md").exists():
+    for folder in kb.folders:
+        if folder == root \
+                or (folder.parent == root / KNOWLEDGE and folder.name in SHELVES) \
+                or (folder / "SYNTHESIS.md").exists():
             continue
-        rel = bundle.relative_to(root).as_posix() or "."
-        docs = subtree_docs(kb, bundle)
-        with_synthesis = [b.name for b in synthesis_children(kb, bundle)
+        rel = folder.relative_to(root).as_posix() or "."
+        docs = subtree_docs(kb, folder)
+        with_synthesis = [b.name for b in synthesis_children(kb, folder)
                           if (b / "SYNTHESIS.md").exists()]
         if with_synthesis:
-            findings.append(Finding("D6", rel, "the child bundle `%s` has a `SYNTHESIS.md` and "
+            findings.append(Finding("D6", rel, "the child folder `%s` has a `SYNTHESIS.md` and "
                                     "this one does not, which breaks the chain a parent synthesis "
                                     "reads" % with_synthesis[0]))
         elif docs >= 5:
             findings.append(Finding("D6", rel, "%d knowledge documents in its subtree and no `SYNTHESIS.md`"
                                     % docs))
 
-    # D7  a synthesis that leaves out a child bundle: whoever stops at it never
+    # D7  a synthesis that leaves out a child folder: whoever stops at it never
     # learns the child exists.
-    for bundle in kb.bundles:
-        synthesis = bundle / "SYNTHESIS.md"
+    for folder in kb.folders:
+        synthesis = folder / "SYNTHESIS.md"
         if not synthesis.exists():
             continue
         text = strip_fences(synthesis.read_text(encoding="utf-8", errors="replace"))
-        linked = [(bundle / unquote(m.group(1).split("#")[0])).resolve()
+        linked = [(folder / unquote(m.group(1).split("#")[0])).resolve()
                   for m in MDLINK_RE.finditer(text) if not is_external(m.group(1))]
-        for child in synthesis_children(kb, bundle):
+        for child in synthesis_children(kb, folder):
             if not any(t.is_relative_to(child.resolve()) for t in linked):
                 findings.append(Finding("D7", synthesis.relative_to(root).as_posix(),
-                                        "does not link the child bundle `%s`" % child.name))
+                                        "does not link the child folder `%s`" % child.name))
 
     # D20  work the remote does not hold. Silent wherever git cannot answer.
     unsent = git_unsent(root)
@@ -1114,24 +1136,24 @@ def check_drift(kb, findings):
                                     % (dirty, "" if dirty == 1 else "s")))
 
 
-def synthesis_children(kb, bundle):
-    """What a bundle's SYNTHESIS.md covers: its child bundles; for `knowledge/`, the areas
+def synthesis_children(kb, folder):
+    """What a folder's SYNTHESIS.md covers: its child folders; for `knowledge/`, the areas
     and resources seen through their shelves, never archives; for an area, also its
     active projects."""
-    if bundle == kb.root / KNOWLEDGE:
-        return [b for b in kb.bundles if b.parent in (bundle / "areas", bundle / "resources")]
-    children = [child for child in kb.bundles if child.parent == bundle and child != bundle]
-    if para(kb, bundle) == "area":
-        children += area_projects(kb, bundle)
+    if folder == kb.root / KNOWLEDGE:
+        return [b for b in kb.folders if b.parent in (folder / "areas", folder / "resources")]
+    children = [child for child in kb.folders if child.parent == folder and child != folder]
+    if para(kb, folder) == "area":
+        children += area_projects(kb, folder)
     return children
 
 
-def subtree_docs(kb, bundle):
-    """D6's count: the knowledge documents a synthesis of this bundle would read, down
+def subtree_docs(kb, folder):
+    """D6's count: the knowledge documents a synthesis of this folder would read, down
     through its synthesis children, stopping at any child already summarized."""
     count = sum(1 for d in kb.docs if d.name not in STRUCTURAL | INSTRUCTIONS | {NEXT}
-                and kb.bundle_of(d.path) == bundle)
-    return count + sum(subtree_docs(kb, child) for child in synthesis_children(kb, bundle)
+                and kb.folder_of(d.path) == folder)
+    return count + sum(subtree_docs(kb, child) for child in synthesis_children(kb, folder)
                        if not (child / "SYNTHESIS.md").exists())
 
 
@@ -1270,7 +1292,7 @@ def main():
     parser.add_argument("--json", action="store_true", dest="as_json")
     parser.add_argument("--hook", action="store_true", help="read a PostToolUse payload on stdin")
     parser.add_argument("--write-index", nargs="*", metavar="FOLDER", default=None,
-                        help="rewrite the INDEX.md of these folders, or of every bundle")
+                        help="rewrite the INDEX.md of these folders, or of every folder")
     parser.add_argument("--move", nargs=2, metavar=("SRC", "DST"),
                         help="move a file or folder and rewrite every relative link to it")
     args = parser.parse_args()

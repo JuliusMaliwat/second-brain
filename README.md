@@ -17,6 +17,8 @@ Questions go to the agent too, and it finds the answer in what it filed:
 - "What did that video say about sleep?"
 - "Where's the rental contract from last spring?"
 
+The story behind it: [I built a second brain I never look at](https://juliusmaliwat.substack.com/p/i-built-a-second-brain-i-never-look).
+
 ## Try it
 
 Paste this into Claude Code, on a computer:

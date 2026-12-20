@@ -9,7 +9,7 @@ Turn an idea into a spec the user approves before any code is written.
 
 Read what the home already knows: `AGENTS.md`, `development/AGENTS.md`, the specs the idea builds on, and the `SYNTHESIS.md` of the project, area or resource it is about.
 Never ask what those answer.
-If the idea is about a repo not in `development/registry.md`, this is its first spec: add the repo as `development/AGENTS.md` says (Adding a repo).
+If the idea is about a repo not in `development/REGISTRY.md`, this is its first spec: add the repo as `development/AGENTS.md` says (Adding a repo).
 Reserve the spec's number (Numbering, below), so a parallel session cannot take it.
 
 ## The interview
@@ -31,7 +31,7 @@ Finish with the checkpoint: commit `development: NNN <slug>`, and push if `origi
 A spec records why a change to the home or to a repo is the way it is; the rules in force live in `AGENTS.md` files, skills and code.
 
 - `development/specs/NNN-<slug>-spec.md`: NNN zero-padded to 3 digits, slug in kebab-case, content in the home's `language`.
-- Frontmatter: `type: spec`, `title`, `description`, `status: draft | approved | applied | suspended`, `follows: [NNN, ...]` (the specs it builds on), `repos: [...]` (names in `development/registry.md`, or `home`).
+- Frontmatter: `type: spec`, `title`, `description`, `status: draft | approved | applied | suspended`, `follows: [NNN, ...]` (the specs it builds on), `repos: [...]` (names in `development/REGISTRY.md`, or `home`).
 - Sections: `Goal`, `Decisions` (numbered, each with its reason), `Steps`, `Verification` (end to end, as the user would), `Out of scope` (each with the trigger that would bring it in), `Open`. `Outcome` only once applied.
 
 ## Numbering

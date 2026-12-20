@@ -38,7 +38,7 @@ from urllib.parse import quote, unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 
-STRUCTURAL = {"CLAUDE.md", "CONTEXT.md", "INDEX.md", "SYNTHESIS.md"}
+STRUCTURAL = {"CLAUDE.md", "CONTEXT.md", "INDEX.md", "REGISTRY.md", "SYNTHESIS.md"}
 # Instructions for agents and people, not knowledge: no frontmatter, upper-case names.
 INSTRUCTIONS = {"AGENTS.md", "CLAUDE.md", "README.md", "BOOTSTRAP.md"}
 # Raw notes and the daily template: never validated, never rewritten.

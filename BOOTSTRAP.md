@@ -98,7 +98,7 @@ If a tool cannot be set up now, go on without it and say how to add it later.
      }
      ```
    Then tell the user: open the home's folder as a vault, turn on community plugins, install and enable "Git" (Obsidian Git); its settings are already there.
-8. Make it theirs: delete this file, delete the bold line about `BOOTSTRAP.md` at the top of `AGENTS.md`, and replace `README.md` with two lines in the content language: "# <name>'s home" and "A second brain kept with an agent, seeded from [second-brain](https://github.com/JuliusMaliwat/second-brain) v1.2.0. Agents start from `AGENTS.md`."
+8. Make it theirs: delete this file, delete the bold line about `BOOTSTRAP.md` at the top of `AGENTS.md`, and replace `README.md` with two lines in the content language: "# <name>'s home" and "A second brain kept with an agent, seeded from [second-brain](https://github.com/JuliusMaliwat/second-brain) v1.2.1. Agents start from `AGENTS.md`."
    Keep `LICENSE`: it covers the seed's code.
 9. `python .claude/lint.py --write-index`, then `python .claude/lint.py --drift`. Only D20 (uncommitted changes) may remain; fix anything else.
 10. The first commit: `git add -A && git commit -m "chore: set up the home"`.

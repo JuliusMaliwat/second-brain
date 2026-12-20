@@ -15,6 +15,8 @@ Sessions start here.
 | `templates/` | Note templates | - |
 | `.claude/` | Settings, skills, the validator | `development/AGENTS.md` before changing a skill |
 
+A request about a registered repo starts from its row in `development/REGISTRY.md` and follows the `AGENTS.md` of its clone. No row fits: say so and ask, never guess.
+
 ## Knowledge
 
 - Answer from the home first: `knowledge/SYNTHESIS.md` leads to the synthesis of each area and resource. Open a document only for a detail its synthesis lacks, and name the files you used.
